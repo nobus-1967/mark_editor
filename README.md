@@ -1,6 +1,6 @@
 # Mark Editor
 
-![mark_editor](./assets/images/mark_editor_1_1.png)
+![mark_editor](./assets/images/mark_editor_1_2.png)
 
 A simple Markdown editor that supports standard Markdown, GFM extensions, smart typography, table footers, hidden comments, language markers, ruby annotations for phonetic guides and other add-ons.
 
@@ -59,7 +59,7 @@ The main functions of the editor:
 - quick view Markdown files in a built-in GTK4/WebKit window with embedded CSS3 styles;
 - export files to other formats (HTML5 in portrait, plain text and PDF in portrait or landscape);
 - use commands from menus or shortcuts for operations;
-- show **About** with version `1.1.1 (2026.11)`;
+- show `About` with version `1.2.0 (2026.12)`;
 - toggle modern light and dark themes (live, no restart needed).
 
 The editor supports all markup elements listed in the `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown2html5-base.md), [PDF](./assets/docs/markdown2html5-base.pdf)).
@@ -70,22 +70,25 @@ See also the `Keyboard Shortcuts Cheat Sheet` ([Markdown](./assets/docs/cheatshe
 
 Since version 0.6.0, the application has been rewritten from tkinter/CustomTkinter to GTK4/libadwaita.
 
-The editor is a Python 3 package (`mark_editor/`) using [GTK4](https://gtk.org/), [libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/) and [GtkSourceView 5](https://gnome.pages.gitlab.gnome.org/gtksourceview/). It uses [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base) to convert Markdown into styled HTML5 and [Chromium](https://www.chromium.org/) in headless mode to print that HTML into PDF.
+The editor is a Python 3 package (`mark_editor/`) using [GTK4](https://gtk.org/), [libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/) and [GtkSourceView 5](https://gnome.pages.gitlab.gnome.org/gtksourceview/). It ships its own Markdown-to-HTML5 converter (`markdown_to_html5.py`, derived from [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base)) and a separate Markdown-to-TXT converter (`markdown_to_txt.py`). [Chromium](https://www.chromium.org/) is used in headless mode to print the generated HTML into PDF.
 
 ### Package Structure
 
 ```
 mark_editor/
-  __init__.py        # Package marker
-  main.py            # Entry point
-  application.py     # Gtk.Application with actions and keyboard shortcuts
-  window.py          # Main Gtk.ApplicationWindow + HeaderBar
-  editor.py          # GtkSourceView-based editor with line numbers
-  dialogs.py         # All dialog classes (Find, Replace, Table, etc.)
-  viewer.py          # GTK4/WebKit quick-view window
-  constants.py       # Application constants
-  helpers.py         # Resource paths, theme/font persistence, markdown utils
-  marks.css          # Custom CSS stylesheet
+  __init__.py                      # Package marker
+  main.py                          # Entry point
+  application.py                   # Gtk.Application with actions and keyboard shortcuts
+  window.py                        # Main Gtk.ApplicationWindow + HeaderBar
+  editor.py                        # GtkSourceView-based editor with line numbers
+  dialogs.py                       # All dialog classes (Find, Replace, Table, etc.)
+  viewer.py                        # GTK4/WebKit quick-view window
+  constants.py                     # Application constants
+  helpers.py                       # Resource paths, theme/font persistence, TOC, export
+  markdown_to_html5.py             # Bundled Markdown-to-HTML5 converter
+  markdown_to_html5_document.css   # Embedded stylesheet for HTML5/PDF output
+  markdown_to_txt.py               # Markdown-to-TXT converter
+  marks.css                        # Custom UI CSS stylesheet
 ```
 
 ## Styling
@@ -94,7 +97,7 @@ Users can switch between light and dark appearance modes for all interface eleme
 
 ## File Formats
 
-The editor can save files in its own version of Markdown (.md) format and export them to HTML5 (.html, portrait, with default CSS3 styles embedded), plain text (.txt) and PDF (.pdf, portrait or landscape) formats. PDF export writes a temporary HTML5 file named after the source document (or `~~<name>.html` if that name is taken), prints it with `chromium --headless --no-pdf-header-footer --print-to-pdf=<output.pdf> <input.html>`, then removes the HTML file. For CSS styles, see the `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown2html5-base.md), [PDF](./assets/docs/markdown2html5-base.pdf)).
+The editor can save files in its own version of Markdown (.md) format and export them to HTML5 (.html, portrait, with default CSS3 styles embedded), plain text (.txt) and PDF (.pdf, portrait or landscape) formats. HTML5 and TXT exports are produced by the bundled converters in `markdown_to_html5.py` and `markdown_to_txt.py`; TXT export strips Markdown markup while preserving wording, links, list numbering and tables. PDF export writes a temporary HTML5 file named after the source document (or `~~<name>.html` if that name is taken), prints it with `chromium --headless --no-pdf-header-footer --print-to-pdf=<output.pdf> <input.html>`, then removes the HTML file. For CSS styles, see the `Full Markdown Functionality Reference` ([Markdown](./assets/docs/markdown2html5-base.md), [PDF](./assets/docs/markdown2html5-base.pdf)).
 
 The editor's Markdown format supports basic and extended Markdown syntax from Matt Cone's [Markdown Guide](https://www.markdownguide.org/) and more (language markers, furigana, YAML Front Matter).
 
@@ -117,8 +120,9 @@ The editor font family and size can be changed via `View` > `Editor Font...` and
 - GtkSourceView 5 (>= 5.8)
 - WebKitGTK 6.0 (GIR typelib `WebKit-6.0`) for the in-app quick-view window
 - PyGObject >= 3.50
-- markdown2html5-base >= 1.1.0
 - Chromium (headless PDF printing)
+
+The Markdown-to-HTML5 and Markdown-to-TXT converters are bundled with the application, so no separate `markdown2html5-base` installation is required.
 
 ## Running the Application
 
@@ -145,13 +149,13 @@ chmod +x appimagetool
 python3 build_appimage.py
 ```
 
-Output: `MarkEditor-1.1.1-x86_64.AppImage`
+Output: `MarkEditor-1.2.0-x86_64.AppImage`
 
 ## Add-ons
 
 ### Emoji
 
-The `Format` > `Emoji Shortcodes` submenu inserts emoji shortcodes (e.g. `:joy:`, `:heart:`, `:rocket:`) at the cursor. The available shortcodes are `:joy:`, `:smile:`, `:heart:`, `:thumbsup:`, `:thumbsdown:`, `:wink:`, `:tada:`, `:rocket:`, `:fire:`, `:star:`, `:cry:`, `:thinking:`, `:100:`, `:sparkles:`, `:eyes:`, `:bulb:`, `:warning:`, `:ok:` and `:check_mark:`. They are rendered by `markdown2html5-base` in HTML5 output and by Chromium when printing PDFs.
+The `Format` > `Emoji Shortcodes` submenu inserts emoji shortcodes (e.g. `:joy:`, `:heart:`, `:rocket:`) at the cursor. The available shortcodes are `:joy:`, `:smile:`, `:heart:`, `:thumbsup:`, `:thumbsdown:`, `:wink:`, `:tada:`, `:rocket:`, `:fire:`, `:star:`, `:cry:`, `:thinking:`, `:100:`, `:sparkles:`, `:eyes:`, `:bulb:`, `:warning:`, `:ok:` and `:check_mark:`. They are rendered by the bundled Markdown-to-HTML5 converter in HTML5 output and by Chromium when printing PDFs.
 
 ### Special Signs
 

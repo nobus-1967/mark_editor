@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Editor"
-VERSION = "1.1.1"
-RELEASE = "2026.11"
+VERSION = "1.2.0"
+RELEASE = "2026.12"
 
 CONVERT_FORMATS: tuple[str, ...] = (
     "HTML5 file (.html)",

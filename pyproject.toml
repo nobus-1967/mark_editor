@@ -4,14 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mark-editor"
-version = "1.1.1"
+version = "1.2.0"
 description = "A simple Markdown editor built with GTK4 and libadwaita"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
   "PyGObject>=3.50",
-  "markdown2html5-base>=1.1.0",
   "chromium",
 ]
 
@@ -20,6 +19,9 @@ mark-editor = "mark_editor.main:main"
 
 [tool.setuptools.packages.find]
 include = ["mark_editor*"]
+
+[tool.setuptools.package-data]
+mark_editor = ["*.css"]
 
 [tool.ruff]
 target-version = "py310"
@@ -47,7 +49,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"test_editor.py" = [
+"tests/test_editor.py" = [
     "BLE001",  # GTK availability probing is intentionally broad
     "S110",
 ]

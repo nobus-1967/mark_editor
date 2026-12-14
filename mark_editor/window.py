@@ -70,7 +70,6 @@ from mark_editor.helpers import (
     load_theme,
     md_to_html,
     md_to_pdf,
-    md_to_plain,
     regenerate_toc,
     remove_toc,
     save_font,
@@ -78,6 +77,7 @@ from mark_editor.helpers import (
     save_temp_md,
     save_theme,
 )
+from mark_editor.markdown_to_txt import _format_table_block, markdown_to_txt
 
 
 def _strip_heading_marker(text: str) -> str:
@@ -120,7 +120,7 @@ def _write_export(
     if ext == ".html":
         path.write_text(md_to_html(content, page_layout=page_layout), encoding="utf-8")
     elif ext == ".txt":
-        path.write_text(md_to_plain(content), encoding="utf-8")
+        path.write_text(markdown_to_txt(content), encoding="utf-8")
     else:
         md_to_pdf(content, str(path), source_file=source_file, page_layout=page_layout)
 
@@ -135,23 +135,6 @@ def _make_md_filters() -> Gio.ListStore:
     all_filter.set_name("All files")
     all_filter.add_pattern("*")
     return _make_filter_store(md_filter, all_filter)
-
-
-def _format_table_block(lines: list[str]) -> list[str]:
-    """Reformat Markdown table *lines* with equal-width columns.
-
-    Every row (header, separator and footer) is padded so that all columns
-    share the same width and the right border is aligned.
-    """
-    rows = [line.split("|")[1:-1] for line in lines]
-    ncols = max(len(r) for r in rows)
-    widths = [max(len(r[c].strip()) for r in rows) for c in range(ncols)]
-    out = []
-    for r in rows:
-        r = (r + [""] * ncols)[:ncols]
-        cells = [r[c].strip().ljust(widths[c]) for c in range(ncols)]
-        out.append("| " + " | ".join(cells) + " |")
-    return out
 
 
 def _file_signature(path: Path) -> tuple[int, int]:
@@ -955,7 +938,7 @@ class MarkEditorWindow(Gtk.ApplicationWindow):
     def _on_clear_formatting(self) -> None:
         """Strip all Markdown syntax from the document, producing plain text."""
         text = self._editor.get_text()
-        cleaned = md_to_plain(text)
+        cleaned = markdown_to_txt(text)
         self._editor.set_text(cleaned)
 
     def _get_current_line_text(self) -> str:

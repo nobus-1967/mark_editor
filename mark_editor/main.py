@@ -14,11 +14,10 @@ from gi.repository import GLib
 def main() -> None:
     """Entry point: suppress harmless GTK4 layout warnings, then launch the app."""
 
-    # Suppress harmless GTK4 layout warnings during initial rendering
     def _log_handler(domain, level, message, user_data):
         """Suppress harmless GTK4 layout warnings."""
         if "snapshot" in message.lower() or "allocation" in message.lower():
-            return  # suppress
+            return
         GLib.log_default_handler(domain, level, message, user_data)
 
     GLib.log_set_handler("Gtk", GLib.LogLevelFlags.LEVEL_WARNING, _log_handler, None)

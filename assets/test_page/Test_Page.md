@@ -2,12 +2,12 @@
 lang: en
 title: Test Page
 author: nobus-1967
-description: Test Page for markdown2html5-base converter.
+description: Test Page for Mark Editor converter.
 keywords: markdown, html5
-published: 2026-11-28
+published: 2026-12-14
 ---
 
-[Test Page, created for markdown2html5-base converter (ver. 1.1.0).]: #
+[Test Page, created for Mark Editor (ver. 1.2.0)]: #
 
 # Heading 1
 
@@ -32,7 +32,7 @@ This is a test page.
 
 ### Heading 3 {#h3-1}
 
-This page was created for `markdown2html5-base` converter (ver. 1.0.0).
+This page was created for `Mark Editor` (ver. 1.2.0).
 
 ###### Heading 6: Formatting the text {#h6-1}
 
@@ -104,7 +104,7 @@ Some text.
 | === | === | === |
 | Total | 6 | $8.50 |
 
-![Markdown Image](mark_editor.png "Simple Markdown editor &ldquo;Mark&nbsp;Editor&rdquo;")
+![Markdown Image](markdown.png "Markdown Logo")
 
 ***
 
@@ -122,4 +122,4 @@ This \*not italic\* is escaped by \\.
 
 [^1]: This is a footnote.
 
-[^2]: 2026-11-28 12:00
+[^2]: 2026-12-14 12:00

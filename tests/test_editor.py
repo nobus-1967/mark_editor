@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Mark Editor 1.1.1 (GTK4)."""
+"""Tests for Mark Editor 1.2.0 (GTK4)."""
 
 import os
 import subprocess
@@ -10,7 +10,7 @@ import unittest.mock
 from contextlib import suppress
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mark_editor.constants import (
     APP_NAME,
@@ -39,6 +39,7 @@ from mark_editor.helpers import (
     save_font,
     save_theme,
 )
+from mark_editor.markdown_to_txt import _format_table_block
 from mark_editor.window import _file_signature, conversion_settings
 
 
@@ -77,7 +78,7 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.1.1")
+        self.assertEqual(VERSION, "1.2.0")
 
     def test_release(self):
         """RELEASE is auto-derived as the current year.month."""
@@ -443,8 +444,6 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
 
     def test_format_table_block(self):
         """The table block formatter pads columns and aligns the right border."""
-        from mark_editor.window import _format_table_block
-
         lines = ["| a | bbb |", "| :--- | :---: |", "| x | y |"]
         formatted = _format_table_block(lines)
         self.assertEqual(
@@ -534,8 +533,8 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         portrait = md_to_html("# Hello")
         landscape = md_to_html("# Hello", page_layout="landscape")
         self.assertIn("<style>", portrait)
-        self.assertNotIn('data-orientation="landscape"', portrait)
-        self.assertIn('data-orientation="landscape"', landscape)
+        self.assertNotIn('data-orientation="landscape"', portrait.splitlines()[1])
+        self.assertIn('data-orientation="landscape"', landscape.splitlines()[1])
 
     def test_editor_text_roundtrip(self):
         """Editor text writes to a file and reads back unchanged."""

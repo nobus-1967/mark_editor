@@ -1,7 +1,7 @@
 """Helper utilities for Mark Editor.
 
-Resources, themes, caching, temp files, markdown conversion and the table of
-contents generator.
+Resources, themes, caching, temporary files, the export pipeline
+(HTML5/PDF/TXT) and the table of contents generator.
 """
 
 from __future__ import annotations
@@ -14,8 +14,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from markdown2html5_base import MarkdownToHTML
-
 from mark_editor.constants import (
     CACHE_DIR,
     CONFIG_DIR,
@@ -24,6 +22,8 @@ from mark_editor.constants import (
     THEME_FILE,
     THEMES,
 )
+from mark_editor.markdown_to_html5 import MarkdownToHTML
+from mark_editor.markdown_to_txt import markdown_to_txt
 
 
 def resource_path(relative: str) -> str:
@@ -168,12 +168,17 @@ def get_converter() -> MarkdownToHTML:
 
 
 def md_to_html(text: str, *, page_layout: str = "portrait") -> str:
-    """Convert Markdown *text* to styled HTML5 using markdown2html5-base.
+    """Convert Markdown *text* to styled HTML5 using the bundled converter.
 
     ``page_layout`` is ``"portrait"`` (default) or ``"landscape"`` and selects
-    the matching print CSS; every document embeds its styles.
+    the matching print CSS; every document embeds its styles. Empty input
+    produces a styled blank page instead of an empty string.
     """
-    return get_converter().convert(text, page_layout=page_layout)
+    converter = get_converter()
+    html = converter.convert(text, page_layout=page_layout)
+    if html:
+        return html
+    return converter.empty_document(page_layout)
 
 
 def _pdf_html_path(output: Path, source_file: Path | None) -> Path:
@@ -228,165 +233,9 @@ def md_to_pdf(
         html_path.unlink(missing_ok=True)
 
 
-_DEF_RE = re.compile(r"^\s*:\s+\S")
-
-_LIST_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\S")
-
-
-def _separate_lists(text: str) -> str:
-    """Insert a blank line before ordered, unordered, todo and definition lists."""
-    out: list[str] = []
-    last: int | None = None
-    in_list = False
-    for line in text.split("\n"):
-        if not line.strip():
-            in_list = False
-            out.append(line)
-            continue
-        if _LIST_RE.match(line):
-            if not in_list and last is not None and out[last].strip():
-                out.append("")
-            in_list = True
-            out.append(line)
-            last = len(out) - 1
-            continue
-        if _DEF_RE.match(line):
-            if (
-                last is not None
-                and out[last].strip()
-                and not _LIST_RE.match(out[last])
-                and not _DEF_RE.match(out[last])
-                and not out[last].strip().startswith("```")
-                and (last == 0 or out[last - 1].strip())
-            ):
-                out.insert(last, "")
-                last += 1
-            in_list = True
-            out.append(line)
-            last = len(out) - 1
-            continue
-        in_list = False
-        out.append(line)
-        last = len(out) - 1
-    return "\n".join(out)
-
-
-def _strip_blockquotes(text: str) -> str:
-    """Remove ``>`` blockquote markers, keeping a blank line before each block."""
-    out: list[str] = []
-    in_quote = False
-    for line in text.split("\n"):
-        m = re.match(r"^[ \t]*>+[ \t]?", line)
-        if m is not None:
-            if not in_quote and out and out[-1].strip():
-                out.append("")
-            in_quote = True
-            out.append(line[m.end() :])
-        else:
-            in_quote = False
-            out.append(line)
-    return "\n".join(out)
-
-
-_FOOTNOTE_RE = re.compile(r"^\[\^?[^\]]+\]:\s")
-
-
-def _compact_footnotes(text: str) -> str:
-    """Drop blank lines that sit between consecutive footnote definitions."""
-    lines = text.split("\n")
-    out: list[str] = []
-    prev = ""
-    i = 0
-    n = len(lines)
-    while i < n:
-        line = lines[i]
-        if not line.strip():
-            j = i
-            while j < n and not lines[j].strip():
-                j += 1
-            between = (
-                _FOOTNOTE_RE.match(prev) and j < n and _FOOTNOTE_RE.match(lines[j])
-            )
-            if between:
-                i = j
-                continue
-        out.append(line)
-        if line.strip():
-            prev = line
-        i += 1
-    return "\n".join(out)
-
-
-def _separate_code_blocks(text: str) -> str:
-    """Insert a blank line after each fenced code block that has content next."""
-    out: list[str] = []
-    in_fence = False
-    just_closed = False
-    for line in text.split("\n"):
-        if line.strip().startswith("```"):
-            out.append(line)
-            in_fence = not in_fence
-            just_closed = not in_fence
-            continue
-        if just_closed and line.strip():
-            out.append("")
-        just_closed = False
-        out.append(line)
-    return "\n".join(out)
-
-
 def md_to_plain(text: str) -> str:
-    """Strip Markdown syntax to produce plain text.
-
-    Removes block syntax (code fences, heading markers, horizontal rules,
-    ``::`` markers, empty pipe rows), normalizes table alignment rows
-    (``:---:`` / ``:---`` / ``---:`` to ``---``) and preserves ``| === |``
-    footer separators and the ordered/unordered/todo/definition list markers
-    (``1. ``/``- ``/``* ``, with definition ``: `` converted to ``- ``), keeps
-    a blank line before blockquotes and lists (ordered, unordered, todo and
-    definition lists) and after fenced code blocks, keeps footnote definitions
-    adjacent (no blank line after them), strips known curly-brace extension
-    markers only, removes inline emphasis, and collapses blank lines.
-    """
-    text = _separate_code_blocks(text)
-    text = re.sub(r"^```[^\n]*\n?", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^#+\s?", "", text, flags=re.MULTILINE)
-    text = _separate_lists(text)
-    text = _strip_blockquotes(text)
-    text = re.sub(r"^:[ \t]+", "- ", text, flags=re.MULTILINE)
-    text = re.sub(r"^[ \t]*(\|[ \t]*)+$", "", text, flags=re.MULTILINE)
-    footer_rows: list[str] = []
-
-    def _mask_footer(m: re.Match) -> str:
-        """Hide a ``| === |`` footer separator so ``=`` stripping skips it."""
-        footer_rows.append(m.group(0))
-        return f"\x00{len(footer_rows) - 1}\x00"
-
-    text = re.sub(
-        r"^[ \t]*\|[ \t]*([ \t]*=+[ \t]*\|)+$", _mask_footer, text, flags=re.MULTILINE
-    )
-    text = re.sub(
-        r"^[ \t]*\|[ \t]*([ \t]*:?-{3,}:?[ \t]*\|)+$",
-        lambda m: re.sub(r":?-{3,}:?", "---", m.group(0)),
-        text,
-        flags=re.MULTILINE,
-    )
-    text = re.sub(r"^---\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^:::+\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^\[.*?\]:\s*#\s*", "", text, flags=re.MULTILINE)
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    # Strip known Markdown extension curly-brace patterns only
-    text = re.sub(r"\{#[^}]*\}", "", text)  # header IDs: {#id}
-    text = re.sub(r"\{:[^}]*\}", "", text)  # language markers: {:lang}
-    text = re.sub(r"\{([^|}]+)\|([^}]*)\}", r"\1(\2)", text)  # furigana
-    text = re.sub(r"[*_~^`=]{1,2}", "", text)
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    text = _compact_footnotes(text)
-    for i, row in enumerate(footer_rows):
-        text = text.replace(f"\x00{i}\x00", row)
-    return text.strip() + "\n"
+    """Convert Markdown to TXT using :mod:`mark_editor.markdown_to_txt`."""
+    return markdown_to_txt(text)
 
 
 TOC_BEGIN_MARKER = "[TOC: Begin]: #"
