@@ -4,14 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mark-editor"
-version = "1.2.0"
+version = "1.3.0"
 description = "A simple Markdown editor built with GTK4 and libadwaita"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [
   "PyGObject>=3.50",
-  "chromium",
 ]
 
 [project.scripts]

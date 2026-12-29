@@ -171,6 +171,10 @@ class MarkEditorApp(Gtk.Application):
 
         self._add_action("toggle-theme", lambda a, p: _w() and _w()._on_toggle_theme())
         self._add_action("editor-font", lambda a, p: _w() and _w()._on_editor_font())
+        self._add_action(
+            "configure-pdf-printer",
+            lambda a, p: _w() and _w()._on_configure_pdf_printer(),
+        )
         self._add_action("zoom-in", lambda a, p: _w() and _w()._on_zoom_in())
         self._add_action("zoom-out", lambda a, p: _w() and _w()._on_zoom_out())
         self._add_action("quick-view", lambda a, p: _w() and _w()._on_quick_view())
@@ -273,6 +277,7 @@ class MarkEditorApp(Gtk.Application):
             ("app.remove-indent", ["<Shift>Tab"]),
             ("app.toggle-theme", ["<Control><Alt>g"]),
             ("app.editor-font", ["<Control><Alt>f"]),
+            ("app.configure-pdf-printer", ["<Control><Alt>p"]),
             ("app.zoom-in", ["<Control>equal", "<Control>plus"]),
             ("app.zoom-out", ["<Control>minus"]),
             ("app.quick-view", ["<Control><Alt>v"]),

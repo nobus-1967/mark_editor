@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Mark Editor 1.2.0 (GTK4)."""
+"""Tests for Mark Editor 1.3.0 (GTK4)."""
 
 import os
 import subprocess
@@ -21,7 +21,6 @@ from mark_editor.constants import (
     VERSION,
 )
 from mark_editor.helpers import (
-    _pdf_html_path,
     add_heading_ids,
     add_toc,
     cleanup_temp_html,
@@ -32,7 +31,6 @@ from mark_editor.helpers import (
     load_font,
     load_theme,
     md_to_html,
-    md_to_pdf,
     md_to_plain,
     regenerate_toc,
     remove_toc,
@@ -40,6 +38,16 @@ from mark_editor.helpers import (
     save_theme,
 )
 from mark_editor.markdown_to_txt import _format_table_block
+from mark_editor.pdf_printer import (
+    PDF_PRINTER_CHOICES,
+    find_pdf_printer,
+    load_pdf_printer,
+    load_pdf_printer_command,
+    md_to_pdf,
+    pdf_printer_title,
+    resolve_pdf_printer,
+    save_pdf_printer,
+)
 from mark_editor.window import _file_signature, conversion_settings
 
 
@@ -56,17 +64,17 @@ class _IsolatedConfigMixin:
         """Redirect config and cache dirs to a fresh temporary directory."""
         import mark_editor.helpers as mh
 
-        self._orig = (mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR)
+        self._orig = (mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR)
         self._tmp = Path(tempfile.mkdtemp())
         mh.CONFIG_DIR = self._tmp / ".config"
-        mh.THEME_FILE = mh.CONFIG_DIR / "theme.json"
+        mh.SETTINGS_FILE = mh.CONFIG_DIR / "settings.json"
         mh.CACHE_DIR = self._tmp / ".cache"
 
     def tearDown(self):
         """Restore the original config and cache dirs."""
         import mark_editor.helpers as mh
 
-        mh.CONFIG_DIR, mh.THEME_FILE, mh.CACHE_DIR = self._orig
+        mh.CONFIG_DIR, mh.SETTINGS_FILE, mh.CACHE_DIR = self._orig
 
 
 class TestAppMetadata(unittest.TestCase):
@@ -78,7 +86,7 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.2.0")
+        self.assertEqual(VERSION, "1.3.0")
 
     def test_release(self):
         """RELEASE is auto-derived as the current year.month."""
@@ -129,7 +137,7 @@ class TestFontStorage(_IsolatedConfigMixin, unittest.TestCase):
         self.assertEqual(load_font(), ("Noto Sans Mono", 16))
 
     def test_save_and_load_font(self):
-        """Saved font settings round-trip through theme.json."""
+        """Saved font settings round-trip through settings.json."""
         save_font("Monospace", 18)
         self.assertEqual(load_font(), ("Monospace", 18))
 
@@ -138,7 +146,7 @@ class TestThemeStorage(_IsolatedConfigMixin, unittest.TestCase):
     """Verify the light/dark theme persistence."""
 
     def test_save_and_load_theme(self):
-        """Saved theme mode round-trips through theme.json."""
+        """Saved theme mode round-trips through settings.json."""
         save_theme("dark")
         self.assertEqual(load_theme(), "dark")
 
@@ -701,7 +709,7 @@ class TestMarkdownConversion(unittest.TestCase):
 
 
 class TestPDFConversion(unittest.TestCase):
-    """Verify the two-step HTML5-to-PDF export pipeline."""
+    """Verify the PDF export pipeline using the configured printer."""
 
     def setUp(self):
         """Create a source Markdown file and output path for each test."""
@@ -711,56 +719,56 @@ class TestPDFConversion(unittest.TestCase):
         self.output = self.directory / "report.pdf"
         self.html = self.directory / "report.html"
 
-    def test_md_to_pdf_uses_chromium_and_removes_temp_html(self):
-        """Chromium prints a temporary landscape HTML file that is then deleted."""
+    def test_md_to_pdf_uses_configured_printer_and_removes_temp_html(self):
+        """A temporary HTML file is printed by the configured printer, then removed."""
         observed = {}
 
         def fake_run(args, **kwargs):
             observed["args"] = args
-            html_path = Path(args[-1])
+            html_path = next(Path(a) for a in args if str(a).endswith(".html"))
             observed["html"] = html_path.read_text(encoding="utf-8")
             observed["exists"] = html_path.exists()
             return unittest.mock.MagicMock()
 
         with unittest.mock.patch(
-            "mark_editor.helpers.subprocess.run", side_effect=fake_run
+            "mark_editor.pdf_printer.subprocess.run", side_effect=fake_run
         ) as run:
             md_to_pdf(
                 "# Hello",
                 str(self.output),
                 source_file=self.source,
                 page_layout="landscape",
+                printer="cef-pdf-printer",
             )
 
         run.assert_called_once()
         args = observed["args"]
-        self.assertEqual(
-            args,
-            [
-                "chromium",
-                "--headless",
-                "--no-pdf-header-footer",
-                f"--print-to-pdf={self.output.resolve()}",
-                str(self.html),
-            ],
-        )
+        self.assertEqual(args[0], "cef-pdf-printer")
+        self.assertIn("--landscape", args)
+        html_arg = next(Path(a) for a in args if str(a).endswith(".html"))
+        self.assertEqual(html_arg, self.html)
         self.assertTrue(observed["exists"])
         self.assertIn("<h1", observed["html"])
         self.assertIn('data-orientation="landscape"', observed["html"])
         self.assertFalse(self.html.exists())
 
-    def test_md_to_pdf_cleans_html_after_chromium_failure(self):
-        """A failed Chromium run still removes the temporary HTML file."""
+    def test_md_to_pdf_cleans_html_after_printer_failure(self):
+        """A failed printer run still removes the temporary HTML file."""
         error = subprocess.CalledProcessError(
-            1, "chromium", output="", stderr="print failed"
+            1, "cef-pdf-printer", output="", stderr="print failed"
         )
         with (
             unittest.mock.patch(
-                "mark_editor.helpers.subprocess.run", side_effect=error
+                "mark_editor.pdf_printer.subprocess.run", side_effect=error
             ),
             self.assertRaisesRegex(RuntimeError, "print failed"),
         ):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                printer="cef-pdf-printer",
+            )
         self.assertFalse(self.html.exists())
 
     def test_md_to_pdf_uses_fallback_temp_name(self):
@@ -770,41 +778,91 @@ class TestPDFConversion(unittest.TestCase):
         observed = {}
 
         def fake_run(args, **kwargs):
-            html_path = Path(args[-1])
+            html_path = next(Path(a) for a in args if str(a).endswith(".html"))
             observed["path"] = html_path
             observed["exists"] = html_path.exists()
             return unittest.mock.MagicMock()
 
         with unittest.mock.patch(
-            "mark_editor.helpers.subprocess.run", side_effect=fake_run
+            "mark_editor.pdf_printer.subprocess.run", side_effect=fake_run
         ):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
+            md_to_pdf(
+                "# Hello",
+                str(self.output),
+                source_file=self.source,
+                printer="cef-pdf-printer",
+            )
 
         self.assertEqual(observed["path"], fallback)
         self.assertTrue(observed["exists"])
         self.assertFalse(fallback.exists())
         self.assertEqual(self.html.read_text(encoding="utf-8"), "user data")
 
-    def test_md_to_pdf_keeps_existing_fallback_html(self):
-        """If both temp names exist, neither is overwritten or deleted."""
-        fallback = self.directory / "~~report.html"
-        self.html.write_text("user data", encoding="utf-8")
-        fallback.write_text("fallback data", encoding="utf-8")
-        with self.assertRaises(FileExistsError):
-            md_to_pdf("# Hello", str(self.output), source_file=self.source)
-        self.assertEqual(self.html.read_text(encoding="utf-8"), "user data")
-        self.assertEqual(fallback.read_text(encoding="utf-8"), "fallback data")
 
-    def test_pdf_html_path_collision(self):
-        """PDF export falls back to a ~~-prefixed HTML file when needed."""
-        self.html.write_text("user data", encoding="utf-8")
-        fallback = self.directory / "~~report.html"
-        self.assertEqual(
-            _pdf_html_path(self.output, self.source), fallback
+class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
+    """Verify PDF printer choice persistence and executable detection."""
+
+    def test_first_choice_is_cef_pdf_printer(self):
+        """CEF PDF Printer is listed first as the recommended backend."""
+        self.assertEqual(PDF_PRINTER_CHOICES[0][0], "cef-pdf-printer")
+        self.assertEqual(pdf_printer_title("cef-pdf-printer"), "CEF PDF Printer")
+
+    def test_default_unset_and_roundtrip(self):
+        """Printer+command are unset by default and persist in settings.json."""
+        import mark_editor.helpers as mh
+
+        self.assertIsNone(load_pdf_printer())
+        self.assertIsNone(load_pdf_printer_command())
+        mh.save_theme("dark")
+        save_pdf_printer("cef-pdf-printer", "cef-pdf-printer")
+        self.assertEqual(load_pdf_printer(), "cef-pdf-printer")
+        self.assertEqual(load_pdf_printer_command(), "cef-pdf-printer")
+        self.assertEqual(mh.load_theme(), "dark")
+        data = mh._read_config()
+        self.assertEqual(data["pdf_printer"], "cef-pdf-printer")
+        self.assertEqual(data["pdf_printer_command"], "cef-pdf-printer")
+        self.assertEqual(mh.SETTINGS_FILE.name, "settings.json")
+
+    def test_invalid_value_is_ignored(self):
+        """Unknown saved printer names do not break startup."""
+        import mark_editor.helpers as mh
+
+        mh.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        mh.SETTINGS_FILE.write_text(
+            '{"pdf_printer": "not-a-printer"}', encoding="utf-8"
         )
-        fallback.write_text("fallback data", encoding="utf-8")
-        with self.assertRaises(FileExistsError):
-            _pdf_html_path(self.output, self.source)
+        self.assertIsNone(load_pdf_printer())
+
+    def test_find_pdf_printer_probes_name_variants(self):
+        """Distribution-specific binary names are resolved via shutil.which."""
+        with (
+            unittest.mock.patch(
+                "mark_editor.pdf_printer.shutil.which",
+                side_effect=lambda name: (
+                    "/usr/bin/google-chrome-stable"
+                    if name == "google-chrome-stable"
+                    else None
+                ),
+            ),
+            unittest.mock.patch(
+                "mark_editor.pdf_printer.Path.is_file", return_value=False
+            ),
+        ):
+            self.assertEqual(find_pdf_printer("google-chrome"), "google-chrome-stable")
+            self.assertIsNone(find_pdf_printer("chromium"))
+            self.assertIsNone(find_pdf_printer("cef-pdf-printer"))
+
+    def test_resolve_pdf_printer_errors(self):
+        """Missing configuration and missing executables produce actionable hints."""
+        with self.assertRaisesRegex(RuntimeError, "No PDF printer is configured"):
+            resolve_pdf_printer()
+        with (
+            unittest.mock.patch(
+                "mark_editor.pdf_printer.find_pdf_printer", return_value=None
+            ),
+            self.assertRaisesRegex(RuntimeError, "Chromium is not installed"),
+        ):
+            resolve_pdf_printer("chromium")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-# `markdown2html5-base`
+# `mark_editor.markdown_to_html5`
 
 # Full Markdown Functionality Reference
 
-This reference covers all `markdown2html5-base` features.
+This reference covers all `mark_editor.markdown_to_html5` features (bundled from [markdown2html5-base](https://github.com/nobus-1967/markdown2html5-base)).
 
 ## Table of Contents
 
@@ -32,10 +32,10 @@ This reference covers all `markdown2html5-base` features.
 ## Programmatic Usage
 
 ```python
-from markdown2html5_base import MarkdownToHTML
+from mark_editor.markdown_to_html5 import MarkdownToHTML
 converter = MarkdownToHTML()
 html = converter.convert("# Hello")  # portrait by default
-landscape_html = converter.convert("# Hello", orientation="landscape")
+landscape_html = converter.convert("# Hello", page_layout="landscape")
 print(html)
 ```
 
@@ -76,7 +76,7 @@ As in CommonMark, an underscore does not open or close emphasis inside a word, s
 | Markdown              | Output HTML                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------- |
 | `[text](url)`         | `<a href="url">text</a>`                                                                 |
-| `[text](url "Title")` | `<a href="url" title="Title">text</a>`                                                    |
+| `[text](url "Title")` | `<a href="url" title="Title">text</a>`                                                   |
 | `![alt](src)`         | `<figure><img src="src" alt="alt"></figure>`                                             |
 | `![alt](src "Title")` | `<figure><img src="src" alt="alt" title="Title"><figcaption>Title</figcaption></figure>` |
 
@@ -112,7 +112,7 @@ Without a language tag, the code renders plainly as `<pre><code>`.
     1. Grandchild
 ```
 
-=> 
+=>
 
 ```html
 <ul>
@@ -157,7 +157,7 @@ The Table of Contents (TOC) combines the styles of Heading 2, unordered lists, a
 
 ## 9. Tables
 
-Supports `<thead>`, `<tbody>`, `<tfoot>`, and alignment:
+The converter supports `<thead>`, `<tbody>`, `<tfoot>`, and alignment:
 
 | Separator | Alignment |
 | --------- | --------- |
@@ -174,7 +174,7 @@ Footer: a row of `=` signs below the separator columns, after the body rows, ren
 | Bananas  | 3   | $1.50 |
 | Cherries | 1   | $4.00 |
 |==========|=====|=======|
-| Total    | 6   | $8.50 |
+| Total    | 6   | $14.50 |
 ```
 
 =>
@@ -209,7 +209,7 @@ Footer: a row of `=` signs below the separator columns, after the body rows, ren
     <tr>
       <td style="text-align:left;">Total</td>
       <td style="text-align:center;">6</td>
-      <td style="text-align:right;">$8.50</td>
+      <td style="text-align:right;">$14.50</td>
     </tr>
   </tfoot>
 </table>
@@ -276,7 +276,7 @@ A French phrase {:fr}"L'État c'est moi"{:} is traditionally attributed to King 
 =>
 
 ```html
-<p>A French phrase <span lang="fr">“L‘État c’est moi”</span> is traditionally attributed to King Louis XIV of France</p>
+<p>A French phrase <span lang="fr">&ldquo;L&lsquo;État c&rsquo;est moi&rdquo;</span> is traditionally attributed to King Louis XIV of France.</p>
 ```
 
 ## 13. Ruby Annotations
@@ -343,7 +343,7 @@ A French phrase {:fr}"L'État c'est moi"{:} is traditionally attributed to King 
 
 ## 16. Hard Line Breaks
 
-End line with two spaces or backslash: `<br />`
+End a line with two spaces or a backslash: `<br />`
 
 ## 17. HTML Comments
 
@@ -351,7 +351,7 @@ End line with two spaces or backslash: `<br />`
 
 ## 18. YAML Front Matter
 
-The converter always emits a complete HTML5 document with the body content between `<body>` tags. A YAML front matter block between `---` lines, when present, supplies the metadata in `<head>`. The CSS3 `<style>` block is embedded regardless of whether front matter is present.
+The converter always emits a complete HTML5 document with the body content between `<body>` tags. A YAML front matter block between `---` lines, when present, supplies the metadata in `<head>`. The CSS3 `<style>` blocks are embedded regardless of whether front matter is present.
 
 ```yaml
 ---
@@ -367,7 +367,7 @@ published: 2026-08-09
 * `lang` becomes the `<html lang="...">` attribute (a valid BCP 47 tag).
 * `title` becomes the `<title>` element.
 * `author`, `description`, `keywords`, and `published` become `<meta name="..." content="..." />` tags.
-* A CSS3 `<style>` block with viewing-friendly screen and print rules is embedded in `<head>`.
+* Two CSS3 `<style>` blocks with viewing-friendly screen and print rules are embedded in `<head>`.
 
 ```html
 <!doctype html>
@@ -380,7 +380,7 @@ published: 2026-08-09
     <title>My Document</title>
     <meta name="published" content="2026-08-09" />
     <style>
-      /* CSS3 base + portrait or landscape print rules */
+      /* CSS3 base + screen and print rules */
     </style>
   </head>
   <body>
@@ -389,11 +389,11 @@ published: 2026-08-09
 </html>
 ```
 
-Any other keys are ignored. Documents without front matter are still complete HTML5 documents with the default CSS and the automatic header script.
+Any other keys are ignored. Documents without front matter are still complete HTML5 documents with the default CSS and the automatic HTML5 document wrapper.
 
 ## 19. Backslash Escaping
 
-Escape any special char: `\*`, `\#`, `\[`, etc.
+Escape any special character: `\*`, `\#`, `\[`, etc.
 
 Escapable: \ ` * _ { } [ ] ( ) # + - . ! | ~ ^ = : < >
 
@@ -407,7 +407,7 @@ Empty line after list close => `<!-- -->` preserves whitespace.
 
 Every document produced by the converter contains two `<style>` blocks, stored verbatim in `MarkdownToHTML.DOCUMENT_CSS`. There are no separate portrait or landscape stylesheets. The main block holds the screen and print rules, including `@page`, `@page landscape` and `@media print`; the `media="screen"` block holds screen-only rules such as `accent-color`, `pre { overflow-x: auto; }` and ruby positioning.
 
-Portrait is the default and keeps the standard root element. `--page landscape` (or `orientation="landscape"` in Python) only adds `data-orientation="landscape"` to `<html>`:
+Portrait is the default and keeps the standard root element. `page_layout="landscape"` (or the positional `orientation="landscape"` argument in Python) adds `data-orientation="landscape"` to `<html>` (and `lang="en"` when YAML Front Matter does not specify `lang`):
 
 ```html
 <!doctype html>
@@ -420,24 +420,17 @@ The orientation name is stripped and lowercased, then validated against `("portr
 Python API:
 
 ```python
-from markdown2html5_base import MarkdownToHTML
+from mark_editor.markdown_to_html5 import MarkdownToHTML
 
 html = MarkdownToHTML().convert(markdown_text)                           # portrait
 html = MarkdownToHTML().convert(markdown_text, "landscape")              # landscape
 html = MarkdownToHTML().convert(markdown_text, page_layout="landscape")  # alias
 ```
 
-CLI:
-
-```bash
-markdown2html5-base input.md --page portrait -o output.html
-markdown2html5-base input.md --page landscape -o output.html
-```
-
 ### `MarkdownToHTML.DOCUMENT_CSS`
 
 ```html
-<style>
+    <style>
 :root {
   --bg-page: #ffffff;
   --bg-subtle: #f5f5f5;
@@ -462,7 +455,7 @@ body {
   padding: var(--space-base) var(--space-base) var(--space-base) calc(var(--space-base) * 2);
   font-family: var(--font-serif);
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.8;
   color: var(--text-main);
   background-color: var(--bg-page);
 }
@@ -470,7 +463,7 @@ h1, h2, h3, h4, h5, h6 {
   margin: 1.3em 0 0.5em;
   font-family: var(--font-sans);
   font-weight: bold;
-  line-height: 1.25;
+  line-height: 1.4;
   overflow-wrap: break-word;
 }
 h1 { font-size: 28px; margin-top: 0; }
@@ -501,7 +494,7 @@ blockquote {
 blockquote > :first-child { margin-top: 0; }
 blockquote > :last-child { margin-bottom: 0; }
 mark {
-  padding: 2px 5px;
+  padding: 1px;
   border-radius: var(--radius-sm);
   background-color: var(--accent-mark);
   color: var(--text-main);
@@ -586,7 +579,7 @@ dd {
   overflow-wrap: break-word;
 }
 code {
-  padding: 2px 5px;
+  padding: 1px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
@@ -617,7 +610,8 @@ pre {
   max-width: 100%;
   margin: 1.2em 0;
   padding: 16px var(--code-padding-x);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
 }
 div.code-lang + pre {
@@ -774,8 +768,8 @@ span[lang="ko"] { font-family: "Noto Serif CJK KR", "Source Han Serif KR", serif
     word-break: break-all;
   }
 }
-</style>
-<style media="screen">
+    </style>
+    <style media="screen">
 ol li input[type="checkbox"],
 ul li input[type="checkbox"] {
   accent-color: var(--text-main);
@@ -787,5 +781,5 @@ ruby {
   ruby-position: over;
   ruby-align: space-around;
 }
-</style>
+    </style>
 ```

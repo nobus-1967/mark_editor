@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "Mark Editor"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 RELEASE = "2026.12"
 
 CONVERT_FORMATS: tuple[str, ...] = (
@@ -16,7 +16,7 @@ CONVERT_FORMATS: tuple[str, ...] = (
 )
 
 CONFIG_DIR = Path.home() / ".config" / "mark_editor"
-THEME_FILE = CONFIG_DIR / "theme.json"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 CACHE_DIR = Path.home() / ".cache" / "mark_editor"
 TEMP_MD = "Temp.md"

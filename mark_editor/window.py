@@ -47,6 +47,7 @@ from mark_editor.dialogs import (
     FuriganaDialog,
     HeaderLinkDialog,
     OrderedListDialog,
+    PDFPrinterDialog,
     ReplaceDialog,
     TableAlignDialog,
     TableDialog,
@@ -69,7 +70,6 @@ from mark_editor.helpers import (
     load_temp_md,
     load_theme,
     md_to_html,
-    md_to_pdf,
     regenerate_toc,
     remove_toc,
     save_font,
@@ -78,6 +78,17 @@ from mark_editor.helpers import (
     save_theme,
 )
 from mark_editor.markdown_to_txt import _format_table_block, markdown_to_txt
+from mark_editor.pdf_printer import (
+    CONFIGURE_HINT,
+    detect_pdf_printers,
+    find_pdf_printer,
+    first_installed_pdf_printer,
+    load_pdf_printer,
+    md_to_pdf,
+    pdf_printer_install_hint,
+    pdf_printer_title,
+    save_pdf_printer,
+)
 
 
 def _strip_heading_marker(text: str) -> str:
@@ -310,6 +321,7 @@ class MarkEditorWindow(Gtk.ApplicationWindow):
         view_menu = Gio.Menu()
         view_menu.append("Toggle Theme", "app.toggle-theme")
         view_menu.append("Editor Font...", "app.editor-font")
+        view_menu.append("PDF Printer Configuration...", "app.configure-pdf-printer")
         view_menu.append("Zoom In", "app.zoom-in")
         view_menu.append("Zoom Out", "app.zoom-out")
         view_menu.append("Quick View", "app.quick-view")
@@ -1326,6 +1338,51 @@ class MarkEditorWindow(Gtk.ApplicationWindow):
             self._editor.set_font_family(family)
             self._editor.set_font_size(self.editor_font_size)
             save_font(family, self.editor_font_size)
+
+    def _on_configure_pdf_printer(self) -> None:
+        """Open the PDF printer selector and apply auto-selection rules."""
+        detected = detect_pdf_printers()
+        configured = load_pdf_printer()
+        first = first_installed_pdf_printer(detected)
+
+        if first is None:
+            show_message(
+                self,
+                "PDF Printer Configuration",
+                "No PDF printer is available. Install CEF PDF Printer "
+                "(recommended: <https://github.com/nobus-1967/cef-pdf-printer>), "
+                "Chromium, or Google Chrome, then configure it via "
+                f"{CONFIGURE_HINT}.",
+                "warning",
+            )
+            return
+
+        if configured is None:
+            save_pdf_printer(*first)
+            configured = first[0]
+
+        dialog = PDFPrinterDialog(configured, detected, self._save_selected_pdf_printer)
+        if configured and not detected.get(configured):
+            dialog._current = configured
+            dialog.set_selected(first[0])
+        self._pdf_printer_dialog = dialog
+        dialog.connect("closed", lambda _: setattr(self, "_pdf_printer_dialog", None))
+        dialog.present(self)
+
+    def _save_selected_pdf_printer(self, key: str) -> bool:
+        """Save a selected installed printer, or warn without changing settings."""
+        command = find_pdf_printer(key)
+        if not command:
+            show_message(
+                self,
+                "PDF Printer Configuration",
+                f"{pdf_printer_title(key)} is not installed. "
+                f"{pdf_printer_install_hint(key)}",
+                "warning",
+            )
+            return False
+        save_pdf_printer(key, command)
+        return True
 
     def _apply_theme(self, name: str) -> None:
         """Apply the named theme ('light' or 'dark') and persist the choice."""

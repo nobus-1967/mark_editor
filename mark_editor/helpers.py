@@ -10,7 +10,6 @@ import contextlib
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -18,8 +17,8 @@ from mark_editor.constants import (
     CACHE_DIR,
     CONFIG_DIR,
     DEFAULT_THEME,
+    SETTINGS_FILE,
     TEMP_MD,
-    THEME_FILE,
     THEMES,
 )
 from mark_editor.markdown_to_html5 import MarkdownToHTML
@@ -33,47 +32,50 @@ def resource_path(relative: str) -> str:
 
 
 def _read_config() -> dict:
-    """Read theme.json as a dict, falling back to an empty config."""
+    """Read settings.json as a dict, returning an empty dict if unavailable."""
     with contextlib.suppress(OSError, ValueError, TypeError):
-        data = json.loads(THEME_FILE.read_text(encoding="utf-8"))
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return data
     return {}
 
 
 def _write_config(**updates) -> None:
-    """Merge *updates* into theme.json, ignoring write failures."""
+    """Merge *updates* into settings.json, ignoring write failures."""
     with contextlib.suppress(OSError, TypeError, ValueError):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         data = _read_config()
         data.update(updates)
-        THEME_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def load_theme() -> str:
-    """Load the saved appearance mode from ~/.config/mark_editor/theme.json."""
+    """Load the saved appearance mode from settings.json."""
     name = str(_read_config().get("mode", DEFAULT_THEME)).lower()
     return name if name in THEMES else DEFAULT_THEME
 
 
 def load_font() -> tuple[str, int]:
-    """Load saved editor font family and size from theme.json.
+    """Load the saved editor font family and size from settings.json.
 
     Returns ``(family, size)`` or the defaults ``("Noto Sans Mono", 16)``.
     """
     data = _read_config()
-    family = data.get("font_family", "Noto Sans Mono")
-    size = int(data.get("font_size", 16))
+    family = str(data.get("font_family", "Noto Sans Mono"))
+    try:
+        size = int(data.get("font_size", 16))
+    except (TypeError, ValueError):
+        size = 16
     return family, size
 
 
 def save_theme(name: str) -> None:
-    """Save the current appearance mode."""
+    """Persist the current appearance mode to settings.json."""
     _write_config(mode=name)
 
 
 def save_font(family: str, size: int) -> None:
-    """Save the editor font family and size to theme.json (preserving mode)."""
+    """Persist the editor font family and size to settings.json."""
     _write_config(font_family=family, font_size=size)
 
 
@@ -181,56 +183,6 @@ def md_to_html(text: str, *, page_layout: str = "portrait") -> str:
     return converter.empty_document(page_layout)
 
 
-def _pdf_html_path(output: Path, source_file: Path | None) -> Path:
-    """Return a free temporary HTML path for Chromium PDF printing."""
-    if source_file is None:
-        directory, stem = output.parent, "document"
-    else:
-        directory, stem = source_file.parent.resolve(), source_file.stem
-    path = directory / f"{stem}.html"
-    if not path.exists():
-        return path
-    alternate = directory / f"~~{stem}.html"
-    if alternate.exists():
-        raise FileExistsError(f"Temporary HTML file already exists: {alternate}")
-    return alternate
-
-
-def md_to_pdf(
-    text: str,
-    path: str,
-    *,
-    source_file: Path | None = None,
-    page_layout: str = "portrait",
-) -> None:
-    """Save Markdown *text* as PDF via a temporary HTML5 file printed by Chromium."""
-    output = Path(path).resolve()
-    html_path = _pdf_html_path(output, source_file)
-    try:
-        html_path.write_text(
-            md_to_html(text, page_layout=page_layout), encoding="utf-8"
-        )
-        subprocess.run(
-            [
-                "chromium",
-                "--headless",
-                "--no-pdf-header-footer",
-                f"--print-to-pdf={output}",
-                str(html_path),
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("Chromium is required for PDF export") from exc
-    except subprocess.CalledProcessError as exc:
-        message = exc.stderr.strip() or exc.stdout.strip()
-        raise RuntimeError(
-            message or f"Chromium failed with code {exc.returncode}"
-        ) from exc
-    finally:
-        html_path.unlink(missing_ok=True)
 
 
 def md_to_plain(text: str) -> str:
