@@ -4,7 +4,7 @@
 
 A simple Markdown editor that supports standard Markdown, GFM extensions, smart typography, table footers, hidden comments, language markers, ruby annotations for phonetic guides and other add-ons.
 
-**Current version: 1.3.0 (2026.12).**
+**Current version: 1.3.1 (2026.12).**
 
 ## Table of Contents
 
@@ -62,7 +62,7 @@ The main functions of the editor:
 - quick-view Markdown files in a built-in GTK4/WebKit window with embedded CSS3 styles;
 - export files to other formats (HTML5 in portrait, plain text and PDF in portrait or landscape);
 - use commands from menus or shortcuts for operations;
-- show `About` with version `1.3.0 (2026.12)`;
+- show `About` with version `1.3.1 (2026.12)`;
 - toggle modern light and dark themes (live, no restart needed);
 - configure the PDF printer used for PDF export.
 
@@ -160,7 +160,7 @@ chmod +x appimagetool
 python3 build_appimage.py
 ```
 
-Output: `MarkEditor-1.3.0-x86_64.AppImage`
+Output: `MarkEditor-1.3.1-x86_64.AppImage`
 
 ## Add-ons
 

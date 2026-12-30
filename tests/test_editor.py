@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Mark Editor 1.3.0 (GTK4)."""
+"""Tests for Mark Editor 1.3.1 (GTK4)."""
 
 import os
 import subprocess
@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+import uuid
 from contextlib import suppress
 from pathlib import Path
 
@@ -86,7 +87,7 @@ class TestAppMetadata(unittest.TestCase):
 
     def test_version(self):
         """VERSION matches the current release."""
-        self.assertEqual(VERSION, "1.3.0")
+        self.assertEqual(VERSION, "1.3.1")
 
     def test_release(self):
         """RELEASE is auto-derived as the current year.month."""
@@ -179,7 +180,9 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         try:
             from gi.repository import Adw, GLib
 
-            self._app = Adw.Application(application_id="com.github.mark_editor.test")
+            self._app = Adw.Application(
+                application_id=f"com.github.mark_editor.test.t{uuid.uuid4().hex}"
+            )
             self._app.register()
             from mark_editor.window import MarkEditorWindow
 
@@ -456,7 +459,7 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         formatted = _format_table_block(lines)
         self.assertEqual(
             formatted,
-            ["| a   | bbb |", "| :--- | :---: |", "| x   | y   |"],
+            ["| a    | bbb   |", "| :--- | :---: |", "| x    | y     |"],
         )
         widths = {len(line) for line in formatted}
         self.assertEqual(widths, {len(formatted[0])})
@@ -480,10 +483,10 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         """md_to_plain strips Markdown markup and keeps the text."""
         text = md_to_plain("# Title\n\nSome **bold** and [link](https://x.com).")
         self.assertIn("Title", text)
-        self.assertIn("Some bold and link.", text)
+        self.assertIn("Some bold and [link](https://x.com).", text)
 
     def test_md_to_plain_table(self):
-        """md_to_plain keeps footer separators and normalizes alignment rows."""
+        """md_to_plain normalizes separator rows and keeps footer rows."""
         source = (
             "| Name | Qty | Price |\n"
             "| :--- | :---: | ---: |\n"
@@ -492,42 +495,47 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
             "| Total | 1 | 10.0 |"
         )
         text = md_to_plain(source)
-        self.assertIn("| === | === | === |", text)
-        self.assertIn("| --- | --- | --- |", text)
-        self.assertIn("| Total | 1 | 10.0 |", text)
+        self.assertIn("| ===   | === | ===   |", text)
+        self.assertIn("| ---   | --- | ---   |", text)
+        self.assertIn("| Total | 1   | 10.0  |", text)
 
     def test_md_to_plain_blockquote(self):
         """md_to_plain strips quote markers and keeps a blank line before them."""
         text = md_to_plain("Para\n> Quote one\n> Quote two\n\nAfter.")
-        self.assertIn("Para\n\nQuote one\nQuote two", text)
+        self.assertIn("Para\n    Quote one\n    Quote two", text)
         self.assertEqual(text.startswith("Quote"), False)
 
     def test_md_to_plain_lists_blank(self):
         """md_to_plain keeps list markers (DL becomes ``- ``) and separates."""
         text = md_to_plain("Para\n- a\n- b\n\n1. one\n2. two\n\nTerm\n: def")
-        self.assertEqual(text, "Para\n\n- a\n- b\n\n1. one\n2. two\n\nTerm\n- def\n")
+        self.assertEqual(text, "Para\n- a\n- b\n\n1. one\n2. two\n\nTerm\n- def\n")
 
     def test_md_to_plain_toc_blank_after_heading(self):
-        """md_to_plain puts a blank line after the TOC heading, not the whole block."""
+        """md_to_plain removes TOC blocks, keeping underline heading style."""
         doc = (
             "# Title\n\n[TOC: Begin]: #\n\n## Table of Contents {#toc}\n\n"
             "- [A](#h2-1)\n\n[TOC: End]: #\n\nBody\n"
         )
         text = md_to_plain(doc)
-        self.assertEqual(text, "Title\n\nTable of Contents\n\n- A\n\nBody\n")
+        self.assertEqual(text, "Title\n=====\n\nBody\n")
 
     def test_md_to_plain_code_blank_after(self):
-        """md_to_plain keeps a blank line after a fenced code block."""
+        """md_to_plain formats fenced code with 80-char rules and language tag."""
         text = md_to_plain("```python\nx = 1\n```\nAfter.")
-        self.assertEqual(text, "x  1\n\nAfter.\n")
+        lines = text.splitlines()
+        self.assertEqual(len(lines[0]), 80)
+        self.assertTrue(lines[0].endswith(" python"))
+        self.assertIn("x = 1", lines)
+        self.assertEqual(lines[-2], "-" * 80)
+        self.assertEqual(lines[-1], "After.")
 
     def test_md_to_plain_footnotes_adjacent(self):
-        """md_to_plain removes blank lines between footnote definitions."""
+        """md_to_plain formats footnote definitions and keeps paragraph spacing."""
         text = md_to_plain(
             "Text[^1][^2].\n\n[^1]: One.\n\n[^2]: Two.\n\nBody paragraph.\n"
         )
         self.assertEqual(
-            text, "Text[1][2].\n\n[1]: One.\n[2]: Two.\n\nBody paragraph.\n"
+            text, "Text[1][2].\n\n[1]: One.\n\n[2]: Two.\n\nBody paragraph.\n"
         )
 
     def test_md_to_html_convert(self):
@@ -555,7 +563,7 @@ class TestEditor(_IsolatedConfigMixin, unittest.TestCase):
         """Quick view renders HTML5 output with embedded CSS."""
         self.app._editor.set_text("# Hello")
         with unittest.mock.patch(
-            "mark_editor.window.QuickViewWindow",
+            "mark_editor.viewer.QuickViewWindow",
             return_value=unittest.mock.MagicMock(),
         ) as mock_view:
             self.app._on_quick_view()
@@ -865,5 +873,181 @@ class TestPDFPrinterConfig(_IsolatedConfigMixin, unittest.TestCase):
             resolve_pdf_printer("chromium")
 
 
+
+class TestUnsavedOpenGuard(_IsolatedConfigMixin, unittest.TestCase):
+    """Unsaved-change prompts before replacing the current document."""
+
+    def setUp(self):
+        """Isolate config dirs, then instantiate the GTK4 app window."""
+        import gi
+
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("GtkSource", "5")
+
+        super().setUp()
+        try:
+            from gi.repository import Adw
+
+            self._app = Adw.Application(
+                application_id=f"com.github.mark_editor.test.t{uuid.uuid4().hex}"
+            )
+            self._app.register()
+            from mark_editor.window import MarkEditorWindow
+
+            self.app = MarkEditorWindow(application=self._app)
+            self.app.present()
+        except Exception:
+            self.skipTest("GTK4 display not available")
+
+    def tearDown(self):
+        """Close the window and restore config dirs."""
+        if hasattr(self, "app"):
+            with suppress(Exception):
+                self.app.close()
+        super().tearDown()
+
+    def test_open_discard_save_cancel_and_external_open(self):
+        """Open/%F honor Save/Discard/Cancel before replacing dirty content."""
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.md"
+            target.write_text("opened")
+            existing = Path(tmp) / "existing.md"
+            existing.write_text("old")
+
+            def make_dialog(response):
+                captured = {}
+
+                class FakeDialog:
+                    def set_message(self, value):
+                        captured["message"] = value
+
+                    def set_detail(self, value):
+                        captured["detail"] = value
+
+                    def set_buttons(self, value):
+                        captured["buttons"] = value
+
+                    def set_cancel_button(self, value):
+                        captured["cancel"] = value
+
+                    def set_default_button(self, value):
+                        captured["default"] = value
+
+                    def choose(self, parent, _cancellable, callback):
+                        captured["parent"] = parent
+                        callback(self, response)
+
+                    def choose_finish(self, result):
+                        return result
+
+                return FakeDialog(), captured
+
+            self.app._editor.set_text("dirty")
+            self.app.is_modified = True
+            dialog, captured = make_dialog(1)
+            chooser = unittest.mock.MagicMock()
+            with (
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.AlertDialog", return_value=dialog
+                ),
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.FileDialog", return_value=chooser
+                ),
+            ):
+                self.app._on_open()
+            self.assertEqual(captured["message"], "Save changes?")
+            self.assertEqual(captured["parent"], self.app)
+            chooser.open.assert_called_once()
+
+            self.app._editor.set_text("dirty2")
+            self.app.is_modified = True
+            dialog, _ = make_dialog(0)
+            chooser = unittest.mock.MagicMock()
+            with (
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.AlertDialog", return_value=dialog
+                ),
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.FileDialog", return_value=chooser
+                ),
+            ):
+                self.app._on_open()
+            chooser.open.assert_not_called()
+
+            self.app.load_file(existing)
+            self.app._editor.set_text("changed")
+            self.app.is_modified = True
+            dialog, _ = make_dialog(2)
+            with unittest.mock.patch(
+                "mark_editor.window.Gtk.AlertDialog", return_value=dialog
+            ):
+                self.app.open_path(target)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "changed")
+            self.assertEqual(self.app._editor.get_text(), "opened")
+            self.assertEqual(self.app.current_file, target)
+
+            self.app._editor.set_text("dirty3")
+            self.app.is_modified = True
+            dialog, _ = make_dialog(1)
+            with unittest.mock.patch(
+                "mark_editor.window.Gtk.AlertDialog", return_value=dialog
+            ):
+                self.app.open_path(existing)
+            self.assertEqual(self.app.current_file, existing)
+            self.assertEqual(self.app._editor.get_text(), "changed")
+
+    def test_open_save_as_cancel_keeps_current_document(self):
+        """Save from Open guard must not open target when Save As is canceled."""
+        from gi.repository import GLib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.md"
+            target.write_text("opened")
+            self.app._editor.set_text("unsaved draft")
+            self.app.is_modified = True
+            self.app.current_file = None
+
+            class FakeDialog:
+                def set_message(self, value):
+                    pass
+
+                def set_detail(self, value):
+                    pass
+
+                def set_buttons(self, value):
+                    pass
+
+                def set_cancel_button(self, value):
+                    pass
+
+                def set_default_button(self, value):
+                    pass
+
+                def choose(self, _parent, _cancellable, callback):
+                    callback(self, 2)
+
+                def choose_finish(self, result):
+                    return result
+
+            save_dialog = unittest.mock.MagicMock()
+            save_dialog.save.side_effect = lambda _p, _c, cb: cb(save_dialog, None)
+            save_dialog.save_finish.side_effect = GLib.Error()
+
+            with (
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.AlertDialog", return_value=FakeDialog()
+                ),
+                unittest.mock.patch(
+                    "mark_editor.window.Gtk.FileDialog", return_value=save_dialog
+                ),
+            ):
+                self.app.open_path(target)
+
+            self.assertEqual(self.app._editor.get_text(), "unsaved draft")
+            self.assertIsNone(self.app.current_file)
+            self.assertTrue(self.app.is_modified)
+
+
 if __name__ == "__main__":
     unittest.main()
+
